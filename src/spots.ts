@@ -41,6 +41,12 @@ export interface Spot {
   facts: { label: string; value: string }[];
 }
 
+/** "−20% 1–17 Dec, up to −50% Jan–Feb" → "up to −50%" */
+const maxDiscount = (text: string) => {
+  const pcts = [...text.matchAll(/−(\d+)%/g)].map((m) => Number(m[1]));
+  return pcts.length ? `up to −${Math.max(...pcts)}%` : "see note";
+};
+
 type SkiRaw = (typeof skiRaw)[number];
 type HikeRaw = (typeof hikeRaw)[number];
 
@@ -89,7 +95,12 @@ const fromSki = (s: SkiRaw): Spot => ({
       note: s.gaSkiDiscount,
     },
     ...(s.snowNRail
-      ? [{ label: "SBB Snow'n'Rail", regular: "—", ga: s.snowNRail, note: "Combined train + pass via SBB; GA holders buy only the ski-pass part" }]
+      ? [{
+          label: "SBB Snow'n'Rail",
+          regular: "—",
+          ga: maxDiscount(s.snowNRail),
+          note: `${s.snowNRail.replace(/^Snow'n'Rail:?\s*/, "")}. Combined train + pass via SBB; GA holders buy only the ski-pass part`,
+        }]
       : []),
   ],
   facts: [

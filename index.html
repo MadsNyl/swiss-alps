@@ -2,13 +2,45 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
     <title>Swiss Alps — ski & hike from Zürich</title>
     <meta name="description" content="A cartoon 3D map of Swiss ski resorts and hikes, with SBB travel times from Zürich HB and GA travelcard prices." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏔️</text></svg>" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- Curtain styles inline so the clouds cover the page before the JS/CSS bundle arrives -->
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #f3d9ae; }
+      .curtain .wordmark { font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 800; line-height: 0.9; text-transform: uppercase; letter-spacing: -0.5px; }
+      .curtain .w1 { color: #ff843d; } .curtain .w2 { color: #fff4e7; }
+      @keyframes cloud-float { 0%, 100% { translate: 0 0; rotate: 0deg; } 25% { translate: -4px -6px; rotate: -0.12deg; } 75% { translate: 5px 4px; rotate: 0.12deg; } }
+      .curtain { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; background: #f3d9ae; transition: background-color 0.5s ease 0.15s; }
+      .bank { position: absolute; top: -8vh; bottom: -8vh; width: 64vw; transition: transform 1.6s cubic-bezier(0.65, 0, 0.25, 1); }
+      .bank-left { left: -4vw; }
+      .bank-right { right: -4vw; transform: scaleX(-1); }
+      .puff { position: absolute; left: 0; width: 100%; height: 34%; filter: drop-shadow(10px 12px 22px rgba(159, 57, 47, 0.3)); animation: cloud-float 9s ease-in-out infinite; }
+      .puff.p1 { top: -6%; width: 92%; }
+      .puff.p2 { top: 18%; width: 104%; animation-delay: -2s; }
+      .puff.p3 { top: 40%; width: 96%; animation-delay: -4s; }
+      .puff.p4 { top: 62%; width: 106%; animation-delay: -6s; }
+      .puff.p5 { top: 80%; width: 94%; animation-delay: -1s; }
+      .curtain-title { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; transition: opacity 0.4s ease, transform 0.6s ease; }
+      .curtain-title .wordmark { font-size: clamp(56px, 9vw, 120px); filter: drop-shadow(0 6px 0 rgba(111, 48, 45, 0.45)); }
+      .curtain-title p { margin: 6px 0 0; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; font-size: 20px; letter-spacing: 3px; text-transform: uppercase; color: #6f302d; }
+      .dots i { font-style: normal; animation: dot 1.2s infinite; }
+      .dots i:nth-child(2) { animation-delay: 0.2s; } .dots i:nth-child(3) { animation-delay: 0.4s; }
+      @keyframes dot { 0%, 100% { opacity: 0.2; } 40% { opacity: 1; } }
+      body.revealed .curtain { background-color: transparent; }
+      body.revealed .bank-left { transform: translateX(-110%); }
+      body.revealed .bank-right { transform: scaleX(-1) translateX(-110%); }
+      body.revealed .curtain-title { opacity: 0; transform: scale(1.08); }
+      @media (prefers-reduced-motion: reduce) {
+        .bank, .curtain-title { transition: opacity 0.6s ease; }
+        body.revealed .bank-left, body.revealed .bank-right { transform: none; opacity: 0; }
+        body.revealed .bank-right { transform: scaleX(-1); }
+      }
+    </style>
   </head>
   <body class="ski">
     <div id="scene"></div>
@@ -18,8 +50,6 @@
     <div class="clouds" aria-hidden="true">
       <svg class="cloud c-left" viewBox="0 0 400 520"><use href="#cloud-shape" /></svg>
       <svg class="cloud c-left2" viewBox="0 0 400 520"><use href="#cloud-shape" /></svg>
-      <svg class="cloud c-right" viewBox="0 0 400 520"><use href="#cloud-shape" /></svg>
-      <svg class="cloud c-right2" viewBox="0 0 400 520"><use href="#cloud-shape" /></svg>
     </div>
     <svg class="grain" aria-hidden="true"><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch" /><feColorMatrix values="0 0 0 0 0.06  0 0 0 0 0.17  0 0 0 0 0.25  0 0 0 0.55 0" /></filter><rect width="100%" height="100%" filter="url(#grain)" /></svg>
     <svg width="0" height="0" style="position:absolute">
@@ -78,18 +108,34 @@
         </label>
       </div>
       <ul id="list"></ul>
+      <button class="share" id="share" type="button">Copy link to this view</button>
+      <p class="credit"><span class="hint">Drag to move · right-drag to rotate · arrow keys</span>Summits © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Timetable <a href="https://transport.opendata.ch" target="_blank" rel="noopener">opendata.ch</a></p>
     </aside>
 
     <section id="detail" aria-hidden="true"></section>
 
-    <div class="legend">
-      <span><i class="t-near"></i>≤ 1h30</span>
-      <span><i class="t-mid"></i>≤ 2h30</span>
-      <span><i class="t-far"></i>&gt; 2h30</span>
-      <span class="credit">Summits © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · Timetable <a href="https://transport.opendata.ch" target="_blank" rel="noopener">opendata.ch</a></span>
-    </div>
 
-    <div class="marquee" role="status"><div class="track" id="marquee"></div></div>
+    <!-- Loading curtain: cloud banks that part once the first frame is drawn -->
+    <div class="curtain" id="curtain" aria-hidden="true">
+      <div class="bank bank-left">
+        <svg class="puff p1" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+        <svg class="puff p2" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+        <svg class="puff p3" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+        <svg class="puff p4" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+        <svg class="puff p5" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+      </div>
+      <div class="bank bank-right">
+        <svg class="puff p1" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+        <svg class="puff p2" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+        <svg class="puff p3" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+        <svg class="puff p4" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+        <svg class="puff p5" viewBox="0 0 400 520" preserveAspectRatio="none"><use href="#cloud-shape" /></svg>
+      </div>
+      <div class="curtain-title">
+        <div class="wordmark"><span class="w1">Swiss</span> <span class="w2">Alps</span></div>
+        <p>Clearing the clouds<span class="dots"><i>.</i><i>.</i><i>.</i></span></p>
+      </div>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

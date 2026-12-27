@@ -8,7 +8,7 @@ import { buildRoute, buildTrain, type RouteObject } from "./scene/routes";
 import { buildZurich } from "./scene/zurich";
 import { inSeason, SPOTS, type Mode, type Spot } from "./spots";
 import {
-  closeDetail, els, markListHover, nextSaturday, renderDetail, renderList, renderMarquee, scrollListTo,
+  closeDetail, els, markListHover, nextSaturday, renderDetail, renderList, scrollListTo,
 } from "./ui";
 import "./style.css";
 
@@ -43,6 +43,11 @@ controls.maxPolarAngle = 1.2;
 controls.minDistance = 45;
 controls.maxDistance = 900;
 controls.screenSpacePanning = false;
+// Map-style: drag moves the map, right-drag (or ctrl/shift-drag) rotates.
+controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+/** Keep the view centre over (roughly) Switzerland so the map can't be lost. */
+const PAN_BOUNDS = new THREE.Box3(new THREE.Vector3(-230, 0, -80), new THREE.Vector3(180, 0, 210));
 
 // Warm late-afternoon light.
 scene.add(new THREE.HemisphereLight(0xfff1d6, 0xb98a5a, 1.5));
@@ -192,6 +197,43 @@ for (const mode of ["ski", "hike"] as Mode[]) {
     .forEach((s, i) => rank.set(s.id, i + 1));
 }
 
+// ---------------------------------------------------------------- shareable URL
+// Every setting lives in the query string, e.g. ?mode=hike&date=2027-02-13&max=150&spot=hike-rigi.
+// Defaults are left out so links stay short.
+const DEFAULTS = { ...state };
+const SORTS = ["time", "price", "altitude"] as const;
+
+const readUrl = () => {
+  const q = new URLSearchParams(location.search);
+  const mode = q.get("mode");
+  if (mode === "ski" || mode === "hike") state.mode = mode;
+  const date = q.get("date");
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date))) state.date = date;
+  const time = q.get("time");
+  if (time && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)) state.time = time;
+  const max = Number(q.get("max"));
+  if (max >= 30 && max <= 210) state.maxTime = Math.round(max / 10) * 10;
+  const sort = q.get("sort");
+  if (SORTS.includes(sort as (typeof SORTS)[number])) state.sort = sort as typeof state.sort;
+  if (q.get("open") === "1") state.onlyOpen = true;
+  // `spot=` wins; `#ski-zermatt` is the older link format.
+  const spot = q.get("spot") ?? location.hash.slice(1);
+  return spot || null;
+};
+
+const writeUrl = () => {
+  const q = new URLSearchParams();
+  if (state.mode !== DEFAULTS.mode) q.set("mode", state.mode);
+  if (state.date !== DEFAULTS.date) q.set("date", state.date);
+  if (state.time !== DEFAULTS.time) q.set("time", state.time);
+  if (state.maxTime !== DEFAULTS.maxTime) q.set("max", String(state.maxTime));
+  if (state.sort !== DEFAULTS.sort) q.set("sort", state.sort);
+  if (state.onlyOpen) q.set("open", "1");
+  if (state.selected) q.set("spot", state.selected);
+  const url = location.pathname + (q.size ? `?${q.toString().replaceAll("%3A", ":")}` : "");
+  if (url !== location.pathname + location.search + location.hash) history.replaceState(null, "", url);
+};
+
 const tripDate = () => new Date(state.date + "T12:00:00");
 
 const visibleSpots = () => {
@@ -238,13 +280,15 @@ const refresh = () => {
   }
 
   renderList(visible, rank, tripDate(), state.selected, { select, hover });
-  renderMarquee(visible, select);
+  writeUrl();
 };
 
 const fmt = (m: number) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
 
 // ---------------------------------------------------------------- camera flights
-let flight: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number } | null = null;
+let flight: {
+  from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; start: number; ms?: number;
+} | null = null;
 const flyTo = (target: THREE.Vector3, distance: number) => {
   const dir = camera.position.clone().sub(controls.target).normalize();
   // Keep a pleasant 45-55° look-down angle.
@@ -278,14 +322,13 @@ function select(id: string) {
   });
   train.visible = true;
   trainT = 0;
-  history.replaceState(null, "", `#${id}`);
 }
 
 function deselect(fly: boolean) {
   state.selected = null;
   train.visible = false;
   closeDetail();
-  history.replaceState(null, "", location.pathname + location.search);
+  writeUrl();
   if (fly) {
     flyTo(HOME_TARGET, HOME_OFFSET.length());
     refresh();
@@ -329,10 +372,70 @@ renderer.domElement.addEventListener("pointerup", (ev) => {
   if (id) select(id);
 });
 renderer.domElement.addEventListener("wheel", stopTour, { passive: true });
+
+// The page never zooms, only the map. Pinch (ctrl+wheel on trackpads) and wheel over pins,
+// labels or panels would otherwise zoom the browser, so redirect them to the map.
+const scrollable = (el: EventTarget | null) => el instanceof Element && !!el.closest("#list, #detail");
+addEventListener(
+  "wheel",
+  (ev) => {
+    if (ev.target === renderer.domElement) return;
+    if (!ev.ctrlKey && scrollable(ev.target)) return; // let the panels scroll normally
+    ev.preventDefault();
+    renderer.domElement.dispatchEvent(new WheelEvent("wheel", ev));
+  },
+  { passive: false, capture: true },
+);
+// Safari's own pinch gestures.
+for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+  addEventListener(type, (ev) => ev.preventDefault(), { passive: false });
+}
+const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+const held = new Set<string>();
+const typing = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLSelectElement;
 addEventListener("keydown", (ev) => {
   stopTour();
   if (ev.key === "Escape" && state.selected) deselect(true);
+  // Cmd/Ctrl +/−/0 would zoom the browser; zoom the map instead.
+  if ((ev.metaKey || ev.ctrlKey) && ["+", "=", "-", "0"].includes(ev.key)) {
+    ev.preventDefault();
+    if (ev.key === "0") flyTo(HOME_TARGET, HOME_OFFSET.length());
+    // OrbitControls naming: dollyOut shrinks the distance, i.e. zooms in.
+    else if (ev.key === "-") controls.dollyIn(1.25);
+    else controls.dollyOut(1.25);
+  }
+  if (ARROWS.has(ev.key) && !typing(ev.target)) {
+    ev.preventDefault();
+    held.add(ev.key);
+  }
 });
+addEventListener("keyup", (ev) => held.delete(ev.key));
+addEventListener("blur", () => held.clear());
+
+/** Slide the view along the ground, relative to where the camera faces. */
+const panBy = (right: number, forward: number) => {
+  const fwd = controls.target.clone().sub(camera.position).setY(0).normalize();
+  const side = new THREE.Vector3().crossVectors(fwd, camera.up).normalize();
+  const move = fwd.multiplyScalar(forward).add(side.multiplyScalar(right));
+  controls.target.add(move);
+  camera.position.add(move);
+};
+const keyPan = (dt: number) => {
+  if (!held.size) return;
+  flight = null;
+  // Same screen speed at any zoom: about half the view per second.
+  const speed = camera.position.distanceTo(controls.target) * 0.6 * dt;
+  const x = (held.has("ArrowRight") ? 1 : 0) - (held.has("ArrowLeft") ? 1 : 0);
+  const y = (held.has("ArrowUp") ? 1 : 0) - (held.has("ArrowDown") ? 1 : 0);
+  panBy(x * speed, y * speed);
+};
+const clampTarget = () => {
+  const clamped = controls.target.clone().clamp(PAN_BOUNDS.min, PAN_BOUNDS.max).setY(controls.target.y);
+  const d = clamped.sub(controls.target);
+  if (d.lengthSq() === 0) return;
+  controls.target.add(d);
+  camera.position.add(d);
+};
 
 els.modes.forEach((b) =>
   b.addEventListener("click", () => {
@@ -341,7 +444,17 @@ els.modes.forEach((b) =>
     deselect(true);
   }),
 );
+const linked = readUrl();
 els.date.value = state.date;
+els.time.value = state.time;
+els.maxTime.value = String(state.maxTime);
+els.sort.value = state.sort;
+els.onlyOpen.checked = state.onlyOpen;
+els.share.addEventListener("click", async () => {
+  await navigator.clipboard.writeText(location.href);
+  els.share.textContent = "Link copied ✓";
+  setTimeout(() => (els.share.textContent = "Copy link to this view"), 1800);
+});
 els.date.addEventListener("change", () => { state.date = els.date.value || nextSaturday(); onFilter(); });
 els.time.addEventListener("change", () => { state.time = els.time.value || "07:30"; onFilter(); });
 els.maxTime.addEventListener("input", () => { state.maxTime = Number(els.maxTime.value); refresh(); });
@@ -435,7 +548,7 @@ const tick = () => {
   const t = clock.elapsedTime;
 
   if (flight) {
-    const p = Math.min(1, (performance.now() - flight.start) / 1300);
+    const p = THREE.MathUtils.clamp((performance.now() - flight.start) / (flight.ms ?? 1300), 0, 1);
     const k = 1 - Math.pow(1 - p, 3);
     camera.position.lerpVectors(flight.from, flight.to, k);
     controls.target.lerpVectors(flight.tFrom, flight.tTo, k);
@@ -445,7 +558,9 @@ const tick = () => {
     const off = HOME_OFFSET.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(t * 0.25) * 0.05);
     camera.position.copy(controls.target).add(off);
   }
+  keyPan(dt);
   controls.update();
+  clampTarget();
 
   const { left, right } = panelInsets();
   const shiftTarget = (left - right) / 2;
@@ -477,12 +592,32 @@ const tick = () => {
   requestAnimationFrame(tick);
 };
 
+// ---------------------------------------------------------------- loading curtain
+/** Part the clouds once the first frame is on screen, gliding down from higher up. */
+const reveal = async () => {
+  await document.fonts.ready;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  // Hold the curtain briefly so a fast load still reads as an intro, not a flicker.
+  await new Promise((r) => setTimeout(r, Math.max(0, 700 - performance.now())));
+  document.body.classList.add("revealed");
+  setTimeout(() => document.querySelector("#curtain")?.remove(), 2000);
+};
+
 refresh();
-const linked = location.hash.slice(1);
-if (entries.has(linked)) {
+if (linked && entries.has(linked)) {
   stopTour();
   select(linked);
 } else {
-  startTour();
+  const high = HOME_OFFSET.clone().multiplyScalar(1.45).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.35);
+  camera.position.copy(HOME_TARGET).add(high);
+  flight = {
+    from: camera.position.clone(), to: HOME_TARGET.clone().add(HOME_OFFSET),
+    tFrom: HOME_TARGET.clone(), tTo: HOME_TARGET.clone(), start: Infinity, ms: 2200,
+  };
+  void reveal().then(() => {
+    if (flight) flight.start = performance.now();
+    setTimeout(startTour, 1400);
+  });
 }
+if (linked && entries.has(linked)) void reveal();
 tick();

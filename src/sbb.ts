@@ -25,6 +25,13 @@ const parseDuration = (d: string) => {
   return m ? Number(m[1]) * 1440 + Number(m[2]) * 60 + Number(m[3]) : 0;
 };
 
+/** The date is past the timetable SBB has published so far; `until` is the last day covered. */
+export class OutsideTimetable extends Error {
+  constructor(readonly until: string) {
+    super(`Timetable only published until ${until}`);
+  }
+}
+
 const cache = new Map<string, Promise<Connection[]>>();
 
 /** Live timetable from the Swiss public transport API (opendata.ch, SBB data). */
@@ -34,9 +41,13 @@ export const fetchConnections = (spot: Spot, date: string, time: string): Promis
   if (hit) return hit;
   const params = new URLSearchParams({ from: ZURICH.name, to: spot.sbbStation, date, time, limit: "4" });
   const req = fetch(`https://transport.opendata.ch/v1/connections?${params}`)
-    .then((r) => {
-      if (!r.ok) throw new Error(`Timetable API ${r.status}`);
-      return r.json();
+    .then(async (r) => {
+      if (r.ok) return r.json();
+      // e.g. "outside of loaded timetable window [2026-12-13 00:00, 2027-05-13 00:00["
+      const body = await r.text();
+      const end = body.match(/timetable window \[[^,]+, (\d{4}-\d{2}-\d{2})/)?.[1];
+      if (end) throw new OutsideTimetable(new Date(Date.parse(end) - 864e5).toISOString().slice(0, 10));
+      throw new Error(`Timetable API ${r.status}`);
     })
     .then((json: any) =>
       (json.connections ?? []).map(

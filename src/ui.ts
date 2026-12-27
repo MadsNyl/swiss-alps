@@ -1,5 +1,5 @@
 import { timeClass } from "./scene/routes";
-import { fetchConnections, sbbLink } from "./sbb";
+import { fetchConnections, OutsideTimetable, sbbLink } from "./sbb";
 import { formatDuration, inSeason, seasonLabel, type Spot } from "./spots";
 
 const esc = (s: string) =>
@@ -8,9 +8,9 @@ const esc = (s: string) =>
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 export const els = {
+  share: $<HTMLButtonElement>("#share"),
   list: $<HTMLUListElement>("#list"),
   detail: $<HTMLElement>("#detail"),
-  marquee: $<HTMLDivElement>("#marquee"),
   date: $<HTMLInputElement>("#trip-date"),
   time: $<HTMLInputElement>("#trip-time"),
   maxTime: $<HTMLInputElement>("#max-time"),
@@ -150,10 +150,6 @@ export const renderDetail = (spot: Spot, rank: number, date: string, time: strin
         <button data-nav="prev" ${h.prev ? "" : "disabled"}>‹ Previous</button>
         <button data-nav="next" ${h.next ? "" : "disabled"}>Next ›</button>
       </div>
-
-      <div class="sources"><span class="muted">Sources (prices/dates marked approx are estimates — check before you go):</span>
-        ${spot.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\//, ""))}</a>`).join("")}
-      </div>
     </div>`;
 
   els.detail.querySelector<HTMLButtonElement>(".d-close")!.onclick = h.close;
@@ -181,8 +177,12 @@ export const renderDetail = (spot: Spot, rank: number, date: string, time: strin
             .join("")
         : `<div class="muted">No connections found for this time.</div>`;
     })
-    .catch(() => {
-      if (target.isConnected) target.innerHTML = `<div class="muted">Couldn't reach the timetable — use the SBB link below.</div>`;
+    .catch((err) => {
+      if (!target.isConnected) return;
+      target.innerHTML =
+        err instanceof OutsideTimetable
+          ? `<div class="muted">SBB has only published timetables up to ${new Date(err.until + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Live times show up closer to the date. The usual train to ${esc(spot.sbbStation)} takes ${formatDuration(spot.travelMinutes)}.</div>`
+          : `<div class="muted">Couldn't reach the timetable — use the SBB link below.</div>`;
     });
 };
 
@@ -191,18 +191,6 @@ const fmtMin = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0"
 export const closeDetail = () => {
   els.detail.classList.remove("open");
   els.detail.setAttribute("aria-hidden", "true");
-};
-
-export const renderMarquee = (spots: Spot[], select: (id: string) => void) => {
-  const items = spots
-    .slice(0, 10)
-    .map(
-      (s) => `<span class="item" data-id="${s.id}">${esc(s.name)} <b>${formatDuration(s.travelMinutes)}</b><span class="star">✦</span></span>`,
-    )
-    .join("");
-  // Two copies so translateX(-50%) loops seamlessly.
-  els.marquee.innerHTML = items + items;
-  for (const el of els.marquee.querySelectorAll<HTMLElement>(".item")) el.onclick = () => select(el.dataset.id!);
 };
 
 /** Next Saturday (or today if it is Saturday) as YYYY-MM-DD. */

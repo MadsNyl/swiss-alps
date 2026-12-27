@@ -26,19 +26,19 @@ export const buildRoute = (spot: Spot): RouteObject => {
   const mat = new THREE.MeshBasicMaterial({
     color: timeColor(spot.travelMinutes),
     transparent: true,
-    opacity: 0.45,
     depthWrite: false,
+    visible: false,
   });
   const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.55, 6), mat);
   mesh.raycast = () => {};
-  const casingMat = new THREE.MeshBasicMaterial({ color: 0x6f302d, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.BackSide });
+  const casingMat = new THREE.MeshBasicMaterial({ color: 0x6f302d, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.BackSide, visible: false });
   const casing = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.85, 6), casingMat);
   casing.raycast = () => {};
   mesh.add(casing);
 
+  // Only the selected spot's route is drawn; the overview stays clean.
   const setState: RouteObject["setState"] = (state) => {
-    mat.opacity = { idle: 0.45, hover: 0.85, selected: 1, dim: 0.08 }[state];
-    casingMat.opacity = { idle: 0.2, hover: 0.5, selected: 0.75, dim: 0 }[state];
+    mat.visible = casingMat.visible = state === "selected";
   };
   return { spot, mesh, curve, setState };
 };
