@@ -28,7 +28,7 @@ Deep link a spot: `/#ski-zermatt`, `/#hike-rigi` (ids are `<mode>-<id>` from the
 - `src/scene/` — `map.ts` (slab, lakes, summits, forests), `peak.ts` (spot massif),
   `routes.ts` (arcs + train), `zurich.ts`, `toon.ts` (palette + cel shading).
 - `src/sbb.ts` — live connections from transport.opendata.ch (CORS-open, SBB data) + SBB deep link.
-- `src/ui.ts` — sidebar list, detail card, marquee. `src/main.ts` — scene, camera, input, label LOD.
+- `src/ui.ts` — sidebar list (a bottom drawer at ≤ 960px, closed by default), detail card. `src/main.ts` — scene, camera, input, label LOD.
 
 ## Data notes
 

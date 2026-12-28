@@ -8,7 +8,7 @@ import { buildRoute, buildTrain, type RouteObject } from "./scene/routes";
 import { buildZurich } from "./scene/zurich";
 import { inSeason, SPOTS, type Mode, type Spot } from "./spots";
 import {
-  closeDetail, els, markListHover, nextSaturday, renderDetail, renderList, scrollListTo,
+  closeDetail, els, markListHover, nextSaturday, renderDetail, renderList, scrollListTo, setDrawer,
 } from "./ui";
 import "./style.css";
 
@@ -279,6 +279,7 @@ const refresh = () => {
     e.el.querySelector(".pin-name")!.innerHTML = `${e.spot.name}<em>${fmt(e.spot.travelMinutes)}</em>`;
   }
 
+  els.drawerOpen.textContent = `Browse ${visible.length} ${state.mode === "ski" ? "ski spots" : "hikes"}`;
   renderList(visible, rank, tripDate(), state.selected, { select, hover });
   writeUrl();
 };
@@ -309,6 +310,7 @@ function select(id: string) {
   if (!e) return;
   if (e.spot.mode !== state.mode) state.mode = e.spot.mode;
   state.selected = id;
+  setDrawer(false);
   refresh();
   scrollListTo(id);
   const visible = visibleSpots();
@@ -395,7 +397,10 @@ const held = new Set<string>();
 const typing = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLSelectElement;
 addEventListener("keydown", (ev) => {
   stopTour();
-  if (ev.key === "Escape" && state.selected) deselect(true);
+  if (ev.key === "Escape") {
+    if (document.body.classList.contains("drawer")) setDrawer(false);
+    else if (state.selected) deselect(true);
+  }
   // Cmd/Ctrl +/−/0 would zoom the browser; zoom the map instead.
   if ((ev.metaKey || ev.ctrlKey) && ["+", "=", "-", "0"].includes(ev.key)) {
     ev.preventDefault();
@@ -450,22 +455,21 @@ els.time.value = state.time;
 els.maxTime.value = String(state.maxTime);
 els.sort.value = state.sort;
 els.onlyOpen.checked = state.onlyOpen;
-els.share.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(location.href);
-  els.share.textContent = "Link copied ✓";
-  setTimeout(() => (els.share.textContent = "Copy link to this view"), 1800);
-});
 els.date.addEventListener("change", () => { state.date = els.date.value || nextSaturday(); onFilter(); });
 els.time.addEventListener("change", () => { state.time = els.time.value || "07:30"; onFilter(); });
 els.maxTime.addEventListener("input", () => { state.maxTime = Number(els.maxTime.value); refresh(); });
 els.sort.addEventListener("change", () => { state.sort = els.sort.value as typeof state.sort; refresh(); });
 els.onlyOpen.addEventListener("change", () => { state.onlyOpen = els.onlyOpen.checked; refresh(); });
-document.querySelector("#sidebar")!.addEventListener("pointerdown", stopTour);
+els.sidebar.addEventListener("pointerdown", stopTour);
+els.drawerOpen.addEventListener("click", stopTour);
 
 function onFilter() {
   stopTour();
   refresh();
-  if (state.selected) select(state.selected); // re-render detail for the new date/time
+  if (!state.selected) return;
+  const drawer = document.body.classList.contains("drawer");
+  select(state.selected); // re-render detail for the new date/time
+  setDrawer(drawer);
 }
 
 // ---------------------------------------------------------------- intro tour

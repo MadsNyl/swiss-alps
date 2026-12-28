@@ -8,7 +8,10 @@ const esc = (s: string) =>
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 export const els = {
-  share: $<HTMLButtonElement>("#share"),
+  sidebar: $<HTMLElement>("#sidebar"),
+  scrim: $<HTMLDivElement>("#scrim"),
+  drawerOpen: $<HTMLButtonElement>("#drawer-open"),
+  drawerClose: $<HTMLButtonElement>("#drawer-close"),
   list: $<HTMLUListElement>("#list"),
   detail: $<HTMLElement>("#detail"),
   date: $<HTMLInputElement>("#trip-date"),
@@ -19,6 +22,39 @@ export const els = {
   onlyOpen: $<HTMLInputElement>("#only-open"),
   modes: [...document.querySelectorAll<HTMLButtonElement>(".modes button")],
 };
+
+/** On small screens the sidebar is a bottom drawer. On desktop this has no visible effect. */
+export const setDrawer = (open: boolean) => {
+  document.body.classList.toggle("drawer", open);
+  els.drawerOpen.setAttribute("aria-expanded", String(open));
+};
+
+els.drawerOpen.addEventListener("click", () => setDrawer(true));
+els.drawerClose.addEventListener("click", () => setDrawer(false));
+els.scrim.addEventListener("click", () => setDrawer(false));
+
+// The handle can also be dragged down to close.
+let dragFrom: number | null = null;
+const dragBy = (ev: PointerEvent) => Math.max(0, ev.clientY - dragFrom!);
+const endDrag = () => {
+  dragFrom = null;
+  els.sidebar.style.transform = "";
+  els.sidebar.style.transition = "";
+};
+els.drawerClose.addEventListener("pointerdown", (ev) => {
+  dragFrom = ev.clientY;
+  els.drawerClose.setPointerCapture(ev.pointerId);
+  els.sidebar.style.transition = "none";
+});
+els.drawerClose.addEventListener("pointermove", (ev) => {
+  if (dragFrom !== null) els.sidebar.style.transform = `translateY(${dragBy(ev)}px)`;
+});
+els.drawerClose.addEventListener("pointerup", (ev) => {
+  if (dragFrom === null) return;
+  if (dragBy(ev) > 60) setDrawer(false);
+  endDrag();
+});
+els.drawerClose.addEventListener("pointercancel", endDrag);
 
 export const timePill = (min: number) => `<span class="pill ${timeClass(min)}">${formatDuration(min)}</span>`;
 

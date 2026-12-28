@@ -192,9 +192,8 @@ dl.facts dd { margin: 0; }
 }
 .d-nav button:disabled { opacity: 0.45; cursor: default; }
 
-.credit { margin: 0; padding: 8px 16px 10px; font-size: 11px; color: var(--cream-soft); border-top: 1px solid rgba(255, 244, 231, 0.18); }
-.credit a { color: inherit; }
-.credit .hint { display: block; margin-bottom: 3px; color: var(--cream); opacity: 0.8; }
+/* Drawer controls, small screens only (see the media query below) */
+#scrim, #drawer-open, #drawer-close { display: none; }
 
 /* ---------- 3D labels: numbered teardrop pins ---------- */
 .anchor { width: 0; height: 0; }
@@ -245,9 +244,28 @@ dl.facts dd { margin: 0; }
   .tagline { display: none; }
   .modes { top: 16px; right: 16px; }
   .modes button { font-size: 16px; padding: 7px 12px; }
-  #sidebar { top: auto; left: 12px; right: 12px; width: auto; height: 38vh; bottom: 12px; }
-  .filters { grid-template-columns: 1fr 1fr 1fr; }
-  .field.wide { grid-column: auto; }
-  #detail { left: 12px; right: 12px; width: auto; top: 80px; bottom: 12px; }
+  #sidebar {
+    top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 75vh; height: 75dvh;
+    border-radius: 22px 22px 0 0; border-width: 2px 0 0; background: rgba(16, 44, 64, 0.95);
+    transform: translateY(100%); visibility: hidden;
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.35s;
+  }
+  body.drawer #sidebar { transform: none; visibility: visible; transition-delay: 0s; }
+  #scrim {
+    display: block; position: fixed; inset: 0; background: rgba(16, 44, 64, 0.45);
+    opacity: 0; pointer-events: none; transition: opacity 0.3s;
+  }
+  body.drawer #scrim { opacity: 1; pointer-events: auto; }
+  #drawer-open {
+    display: block; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); white-space: nowrap;
+    font-family: var(--wordmark); font-weight: 700; font-size: 20px; letter-spacing: 0.5px; text-transform: uppercase;
+    padding: 11px 24px; border-radius: 12px; border: 2px solid var(--cream); background: var(--action); color: var(--cream);
+    box-shadow: 0 5px 0 var(--action-depth), 0 12px 24px rgba(16, 44, 64, 0.3);
+  }
+  #drawer-close { display: grid; place-items: center; flex: none; height: 32px; padding: 0; border: 0; background: none; touch-action: none; }
+  #drawer-close::before { content: ""; width: 44px; height: 5px; border-radius: 99px; background: rgba(255, 244, 231, 0.45); }
+  .filters { padding-top: 4px; }
+  #list { overscroll-behavior: contain; }
+  #detail { left: 12px; right: 12px; width: auto; top: 80px; bottom: 12px; transform: translateY(calc(100% + 40px)); }
   .clouds { display: none; }
 }
